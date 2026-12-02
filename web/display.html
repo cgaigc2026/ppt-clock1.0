@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>计时显示</title>
+<style>
+  *{margin:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#0E1117;color:#F2F5F9;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    cursor:none;user-select:none}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2vh;padding:4vh 3vw;transition:background .25s}
+  #name{font-size:clamp(14px,2.2vh,26px);font-weight:600;opacity:.8;
+    max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #time{font-family:Bahnschrift,Consolas,"SF Mono",monospace;font-weight:600;
+    font-variant-numeric:tabular-nums;letter-spacing:2px;line-height:1;
+    font-size:clamp(48px,26vh,320px);transition:color .2s,font-size .2s}
+  #bar{width:min(70vw,900px);height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+  #bar i{display:block;height:100%;width:100%;background:currentColor;transition:width .3s linear}
+  #sub{font-size:clamp(11px,1.7vh,20px);opacity:.55;min-height:1.2em}
+  #off{position:fixed;top:12px;right:14px;font-size:12px;opacity:0;transition:.3s;
+    background:#2A1A1A;color:#FF9A90;padding:4px 10px;border-radius:12px}
+  #off.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="name"></div>
+<div id="time">--:--</div>
+<div id="bar"><i></i></div>
+<div id="sub"></div>
+<div id="off">已断开</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+function hhmmss(sec){
+  sec = Math.max(0, Math.round(Math.abs(sec)));
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+let base = 0, baseTs = 0, running = false, countUp = false;
+let prefix = "-", quota = 0, fg = "#F2F5F9", bg = "#0E1117", lastLevel = "";
+
+function apply(p){
+  fg = p.fg || "#F2F5F9"; bg = p.bg || "#0E1117";
+  document.body.style.background = bg;
+  document.body.style.color = fg;
+  $("time").style.color = fg;
+  $("time").style.fontFamily = `"${p.font_family || "Bahnschrift"}",Consolas,monospace`;
+  $("time").style.fontSize = `clamp(48px, ${Math.round(26*(p.scale||1))}vh, 340px)`;
+  if (lastLevel !== p.level){ $("bar").style.color = fg; lastLevel = p.level; }
+
+  $("name").textContent = p.show_name === false ? "" :
+    ((p.name || "") + (p.title ? "  ·  " + p.title : ""));
+  const bits = [];
+  if (p.show_page !== false && p.page_total)
+    bits.push(p.page ? `${p.page} / ${p.page_total}` : `共 ${p.page_total} 页`);
+  if (p.show_next !== false && p.next_name) bits.push(`下一位 ${p.next_name}`);
+  $("sub").textContent = bits.join("　·　");
+
+  base = p.seconds; baseTs = performance.now();
+  running = !!p.running; countUp = !!p.count_up; prefix = p.overtime_prefix ?? "-";
+  quota = p.quota || 0;
+}
+
+function local(){
+  if (!running) return base;
+  const dt = (performance.now() - baseTs) / 1000;
+  return countUp ? base + dt : base - dt;
+}
+
+function draw(){
+  const s = local();
+  let text;
+  if (!countUp && s < 0) text = (prefix || "") + hhmmss(-s);
+  else text = hhmmss(s);
+  $("time").textContent = text;
+  if (quota > 0){
+    const ratio = Math.max(0, Math.min(1, s / quota));
+    $("bar").firstElementChild.style.width = (ratio*100) + "%";
+  }
+}
+
+async function poll(){
+  try{
+    const r = await fetch("/api/display?role=web", {cache:"no-store"});
+    apply(await r.json());
+    $("off").classList.remove("on");
+  }catch(e){
+    $("off").classList.add("on");
+  }
+}
+
+setInterval(draw, 100);
+setInterval(poll, 300);
+poll();
+document.addEventListener("click", () => { if (document.documentElement.requestFullscreen)
+  document.documentElement.requestFullscreen().catch(()=>{}); });
+</script>
+</body>
+</html>

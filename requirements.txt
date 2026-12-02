@@ -1,0 +1,8 @@
+# 只需要 Essentials，不用装包含 3D/Charts 的全套（体积差 3 倍）
+PySide6-Essentials>=6.6
+pywin32>=306 ; platform_system == "Windows"
+segno>=1.6
+cryptography>=42
+
+# 国内下载慢时用镜像：
+#   python -m pip install -i https://mirrors.aliyun.com/pypi/simple -r requirements.txt

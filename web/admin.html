@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0D11">
+<title>服务器端设置 · 计时后台</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#0B0D11; --panel:#141920; --line:#222A36; --txt:#E6EBF2;
+    --sub:#8B96A7; --acc:#38D39F; --warn:#FFC24B; --danger:#FF6B5E;
+  }
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:14px}
+  body{padding:14px 14px calc(20px + env(safe-area-inset-bottom));max-width:820px;margin:0 auto}
+
+  header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  header h1{font-size:16px;margin:0;font-weight:700}
+  .pill{font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:20px;padding:3px 10px}
+  .pill.on{color:var(--acc);border-color:#24503F;background:#12241E}
+  .sp{flex:1}
+  a.link{color:var(--acc);text-decoration:none;font-size:12px}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:13px;color:var(--sub);font-weight:600;margin:0 0 12px;letter-spacing:.5px}
+
+  .row{display:flex;align-items:center;gap:9px;margin-bottom:9px;flex-wrap:wrap}
+  .row:last-child{margin-bottom:0}
+  .row > label{min-width:96px;color:var(--sub);font-size:13px}
+  .row .grow{flex:1}
+
+  input[type=text],input[type=number],select{
+    background:#10151C;border:1px solid #2A3341;border-radius:8px;color:var(--txt);
+    padding:7px 9px;font-size:13px;font-family:inherit;width:100%;min-width:0}
+  input:focus,select:focus{outline:none;border-color:var(--acc)}
+  input[type=color]{width:42px;height:30px;padding:2px;border:1px solid #2A3341;
+    border-radius:7px;background:#10151C}
+  input[type=range]{-webkit-appearance:none;height:4px;background:#222A36;border-radius:2px;flex:1}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+    border-radius:50%;background:var(--acc)}
+  input[type=checkbox],input[type=radio]{width:16px;height:16px;accent-color:var(--acc)}
+
+  .seg{display:inline-flex;background:#10151C;border:1px solid #2A3341;border-radius:9px;overflow:hidden}
+  .seg button{border:0;background:transparent;color:var(--sub);padding:7px 14px;font-size:13px;
+    font-family:inherit;cursor:pointer}
+  .seg button.on{background:#1F3A33;color:#EAF7F2;font-weight:600}
+
+  .tnum{display:flex;gap:5px;align-items:center}
+  .tnum input{width:62px;text-align:center}
+
+  table{width:100%;border-collapse:collapse}
+  th{color:var(--sub);font-size:11px;font-weight:600;text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+  td{padding:6px 4px;border-bottom:1px solid #1A2029;font-size:13px}
+  td.n{width:74px}
+  td .mini{width:100%}
+  .del{background:transparent;border:1px solid #3A2A2A;color:#C0756E;border-radius:7px;
+    padding:4px 9px;font-size:12px;cursor:pointer}
+  .del:active{background:#2A1A1A}
+  .add{background:#1D242F;border:1px dashed #33404F;color:var(--sub);border-radius:9px;
+    padding:8px;width:100%;font-size:13px;cursor:pointer;margin-top:8px;font-family:inherit}
+  .add:active{background:#232C38}
+
+  .hint{color:#6F7A8A;font-size:11.5px;line-height:1.6;margin-top:6px}
+  .empty{color:#5F6A7A;font-size:12.5px;text-align:center;padding:12px 0}
+
+  #preview{display:flex;align-items:center;justify-content:center;border-radius:12px;
+    height:112px;background:#0E1117;border:1px solid var(--line);overflow:hidden;position:relative}
+  #preview .num{font-family:Bahnschrift,Consolas,monospace;font-weight:600;letter-spacing:1px;
+    font-variant-numeric:tabular-nums}
+
+  #toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));
+    transform:translateX(-50%) translateY(16px);background:#1F2733;border:1px solid #333F50;
+    color:#DCE3EC;padding:8px 16px;border-radius:20px;font-size:13px;opacity:0;
+    transition:.2s;pointer-events:none;z-index:9}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>服务器端设置</h1>
+  <span class="pill" id="conn">未连接</span>
+  <span class="sp"></span>
+  <a class="link" href="/">遥控页</a>
+  <a class="link" href="/display" target="_blank">显示页</a>
+</header>
+
+<div class="card">
+  <h2>前端实时预览</h2>
+  <div id="preview"><span class="num" id="pvNum">20:00</span></div>
+  <div class="hint">上面这块就是演讲端（或浏览器显示页）现在会显示的样子。改下面的参数，它立刻变。</div>
+</div>
+
+<div class="card">
+  <h2>时长</h2>
+  <div class="row">
+    <label>本场统一时长</label>
+    <div class="tnum grow">
+      <input type="number" id="dh" min="0" max="23" value="0"> 时
+      <input type="number" id="dm" min="0" max="59" value="20"> 分
+      <input type="number" id="ds" min="0" max="59" value="0"> 秒
+    </div>
+  </div>
+  <div class="hint">全场只用这一个时长 —— 不管谁在讲，都按它计时，改完立刻生效。<br>
+    个别讲者要特殊时长，才在下面讲者表里单独填分钟数；填 <b>0</b> = 跟随本场。</div>
+</div>
+
+<div class="card">
+  <h2>已连接客户端</h2>
+  <div id="clients" class="empty">还没有客户端连进来</div>
+  <div class="hint">演讲端接上会秒级出现；手机遥控、网页设置也会列在这里。</div>
+</div>
+
+<div class="card">
+  <h2>讲者议程 <span class="hint" style="display:inline">（改完立刻同步到主持台）</span></h2>
+  <table>
+    <thead><tr><th>姓名</th><th>课题</th><th class="n" title="0 = 跟随本场时长">单独分钟</th><th style="width:52px"></th></tr></thead>
+    <tbody id="spkBody"></tbody>
+  </table>
+  <button class="add" id="spkAdd">+ 添加讲者</button>
+</div>
+
+<div class="card">
+  <h2>独立文件计时时长</h2>
+  <div class="hint" style="margin-top:0;margin-bottom:8px">
+    名字对得上就自动套用（双向包含即可，不用写全）。命中后优先于本场时长。
+  </div>
+  <table>
+    <thead><tr><th>文件名</th><th class="n">分钟</th><th style="width:52px"></th></tr></thead>
+    <tbody id="fileBody"></tbody>
+  </table>
+  <button class="add" id="fileAdd">+ 添加文件时长</button>
+</div>
+
+<div class="card">
+  <h2>控制</h2>
+  <div class="row">
+    <label>计时方式</label>
+    <div class="seg" id="segMode">
+      <button data-v="down">倒计时</button><button data-v="up">正计时</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>手动操作</label>
+    <input type="checkbox" id="allowPause"><span style="color:var(--sub);font-size:12.5px">允许暂停及重置</span>
+  </div>
+  <div class="row">
+    <label>PPT 放映</label>
+    <input type="checkbox" id="autoStart"><span style="color:var(--sub);font-size:12.5px">一放映就自动开始计时</span>
+  </div>
+  <div class="row">
+    <label>PPT 退出放映</label>
+    <input type="checkbox" id="autoPause"><span style="color:var(--sub);font-size:12.5px">退出全屏（停止放映）就自动暂停，再放映自动接着走</span>
+  </div>
+  <div class="row">
+    <label>结束前提醒</label>
+    <div class="tnum">
+      <input type="number" id="wh" min="0" max="23" value="0"> 时
+      <input type="number" id="wm" min="0" max="59" value="2"> 分
+      <input type="number" id="ws" min="0" max="59" value="0"> 秒
+    </div>
+  </div>
+  <div class="row">
+    <label>提醒提示音</label>
+    <input type="checkbox" id="warnSound">
+    <input type="text" class="grow" id="warnPath" placeholder="留空则响系统提示音">
+  </div>
+  <div class="row">
+    <label>计时结束后</label>
+    <div class="seg" id="segEnd">
+      <button data-v="keep">保持放映</button><button data-v="exit">退出放映</button><button data-v="black">黑屏</button>
+    </div>
+  </div>
+  <div class="row">
+    <label>结束提示音</label>
+    <input type="checkbox" id="endSound">
+    <input type="text" class="grow" id="endPath" placeholder="留空则响系统提示音">
+  </div>
+</div>
+
+<div class="card">
+  <h2>外观</h2>
+  <div class="row">
+    <label>字体</label>
+    <select id="font" style="max-width:200px">
+      <option>Bahnschrift</option><option>Consolas</option>
+      <option>Microsoft YaHei UI</option><option>SimHei</option><option>Arial</option>
+    </select>
+    <label style="min-width:auto">字号</label>
+    <input type="range" id="scale" min="50" max="240" value="100" style="max-width:150px">
+    <span id="scaleTxt" class="hint" style="min-width:44px">100%</span>
+  </div>
+  <div class="row">
+    <label>正常态</label>
+    字 <input type="color" id="fgN"> 底 <input type="color" id="bgN">
+    <label style="min-width:auto;margin-left:10px">警示态</label>
+    字 <input type="color" id="fgW"> 底 <input type="color" id="bgW">
+  </div>
+  <div class="row">
+    <label>超时前缀</label>
+    <input type="text" id="prefix" maxlength="6" style="max-width:90px">
+    <label style="min-width:auto;margin-left:10px">不透明度</label>
+    <input type="range" id="opacity" min="15" max="100" value="88" style="max-width:150px">
+    <span id="opacityTxt" class="hint" style="min-width:44px">88%</span>
+  </div>
+  <div class="row">
+    <label>显示内容</label>
+    <input type="checkbox" id="showName"><span class="hint">讲者</span>
+    <input type="checkbox" id="showPage"><span class="hint">页码</span>
+    <input type="checkbox" id="showNext"><span class="hint">下一位</span>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = "";
+let settings = {};
+let speakers = [];
+let saveTimer = null;
+
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(()=>t.classList.remove("show"), 1300);
+}
+
+const enc = o => encodeURIComponent(JSON.stringify(o));
+const hhmmss = s => {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  const p = n => String(n).padStart(2,"0");
+  return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`;
+};
+
+/* ---------- 渲染 ---------- */
+
+function renderAll(){
+  const st = settings;
+  const total = st.default_minutes * 60;
+  $("dh").value = Math.floor(total/3600);
+  $("dm").value = Math.floor(total%3600/60);
+  $("ds").value = Math.round(total%60);
+
+  document.querySelectorAll("#segMode button").forEach(b =>
+    b.classList.toggle("on", (b.dataset.v === "up") === !!st.count_up));
+  document.querySelectorAll("#segEnd button").forEach(b =>
+    b.classList.toggle("on", b.dataset.v === st.end_action));
+  $("allowPause").checked = !!st.allow_pause;
+  $("autoStart").checked = st.auto_start_on_show !== false;
+  $("autoPause").checked = st.auto_pause_on_exit !== false;
+
+  const wb = Math.round(st.warn_before || 0);
+  $("wh").value = Math.floor(wb/3600);
+  $("wm").value = Math.floor(wb%3600/60);
+  $("ws").value = wb%60;
+  $("warnSound").checked = !!st.warn_sound;
+  $("warnPath").value = st.warn_sound_path || "";
+  $("endSound").checked = !!st.end_sound;
+  $("endPath").value = st.end_sound_path || "";
+
+  $("font").value = st.font_family || "Bahnschrift";
+  $("scale").value = Math.round((st.scale || 1) * 100);
+  $("scaleTxt").textContent = $("scale").value + "%";
+  $("fgN").value = st.fg_normal || "#F2F5F9";
+  $("bgN").value = st.bg_normal || "#0E1117";
+  $("fgW").value = st.fg_warn || "#FF6B5E";
+  $("bgW").value = st.bg_warn || "#380806";
+  $("prefix").value = st.overtime_prefix ?? "-";
+  $("opacity").value = Math.round((st.opacity || .88) * 100);
+  $("opacityTxt").textContent = $("opacity").value + "%";
+  $("showName").checked = st.show_name !== false;
+  $("showPage").checked = st.show_page !== false;
+  $("showNext").checked = st.show_next !== false;
+
+  renderFiles();
+  renderSpeakers();
+  paintPreview();
+}
+
+function renderFiles(){
+  const body = $("fileBody");
+  const rows = settings.file_durations || [];
+  if (!rows.length){
+    body.innerHTML = `<tr><td colspan="3" class="empty">还没有配置，打开 PPT 时会用本场时长</td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map((r,i)=>`
+    <tr>
+      <td><input type="text" class="mini" data-fi="${i}" value="${esc(r.name)}"></td>
+      <td class="n"><input type="number" class="mini" data-fm="${i}" value="${r.minutes}" min="1" max="600"></td>
+      <td><button class="del" data-fd="${i}">删</button></td>
+    </tr>`).join("");
+}
+
+function renderSpeakers(){
+  const body = $("spkBody");
+  if (!speakers.length){
+    body.innerHTML = `<tr><td colspan="4" class="empty">没有讲者时，按本场时长或文件名时长计</td></tr>`;
+    return;
+  }
+  body.innerHTML = speakers.map((s,i)=>`
+    <tr>
+      <td><input type="text" class="mini" data-sn="${i}" value="${esc(s.name)}"></td>
+      <td><input type="text" class="mini" data-st="${i}" value="${esc(s.title||"")}"></td>
+      <td class="n"><input type="number" class="mini" data-sm="${i}" value="${s.minutes}" min="0" max="600" title="0 = 跟随本场时长"></td>
+      <td><button class="del" data-sd="${i}">删</button></td>
+    </tr>`).join("");
+}
+
+/* 已连接客户端：IP + 身份 + 最后活跃 */
+function renderClients(rows){
+  const box = $("clients");
+  rows = rows || [];
+  if (!rows.length){
+    box.className = "empty";
+    box.textContent = "还没有客户端连进来";
+    return;
+  }
+  box.className = "";
+  box.innerHTML = `<table><tbody>${rows.map(r=>{
+    const age = Math.round(r.age || 0);
+    const when = age < 3 ? "刚刚" : age + " 秒前";
+    const who = (r.role_label || "客户端") + (r.name ? " · " + r.name : "");
+    return `<tr><td style="font-family:Consolas,monospace;width:132px">${esc(r.ip)}</td>
+      <td>${esc(who)}</td>
+      <td style="width:74px;color:var(--sub);font-size:12px">${when}</td></tr>`;
+  }).join("")}</tbody></table>`;
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function paintPreview(){
+  const pv = $("preview"), num = $("pvNum");
+  num.style.color = settings.fg_normal || "#F2F5F9";
+  num.style.fontFamily = `"${settings.font_family || "Bahnschrift"}", Consolas, monospace`;
+  num.style.fontSize = Math.round(46 * (settings.scale || 1)) + "px";
+  pv.style.background = settings.bg_normal || "#0E1117";
+  pv.style.opacity = 0.35 + 0.65 * (settings.opacity || .88);
+  num.textContent = (settings.count_up ? "" : "") + hhmmss((settings.default_minutes||20)*60);
+}
+
+/* ---------- 保存 ---------- */
+
+function collect(){
+  settings.default_minutes =
+    (+$("dh").value||0)*60 + (+$("dm").value||0) + (+$("ds").value||0)/60;
+  settings.warn_before =
+    (+$("wh").value||0)*3600 + (+$("wm").value||0)*60 + (+$("ws").value||0);
+  settings.warn_sound = $("warnSound").checked;
+  settings.warn_sound_path = $("warnPath").value.trim();
+  settings.end_sound = $("endSound").checked;
+  settings.end_sound_path = $("endPath").value.trim();
+  settings.allow_pause = $("allowPause").checked;
+  settings.auto_start_on_show = $("autoStart").checked;
+  settings.auto_pause_on_exit = $("autoPause").checked;
+  settings.font_family = $("font").value;
+  settings.scale = (+$("scale").value)/100;
+  settings.fg_normal = $("fgN").value;
+  settings.bg_normal = $("bgN").value;
+  settings.fg_warn = $("fgW").value;
+  settings.bg_warn = $("bgW").value;
+  settings.overtime_prefix = $("prefix").value;
+  settings.opacity = (+$("opacity").value)/100;
+  settings.show_name = $("showName").checked;
+  settings.show_page = $("showPage").checked;
+  settings.show_next = $("showNext").checked;
+  return settings;
+}
+
+function push(delay=350){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async ()=>{
+    const beforeDefault = settings.default_minutes;
+    const body = collect();
+    try{
+      await fetch("/api/settings", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)});
+      const changedDefault = Math.abs((beforeDefault || 0) - (body.default_minutes || 0)) > 1e-6;
+      const own = speakers.filter(s => (+s.minutes || 0) > 0).length;
+      toast(changedDefault && own
+        ? `本场时长已改，${own} 位单独设过时长的讲者未受影响`
+        : "已生效");
+      paintPreview();
+    }catch(e){ toast("保存失败，检查连接"); }
+  }, delay);
+}
+
+function pushSpeakers(){
+  fetch("/api/cmd", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({cmd:"speakers", speakers, role:"admin"})})
+    .then(()=>toast("讲者已同步")).catch(()=>toast("同步失败"));
+}
+
+/* ---------- 事件 ---------- */
+
+["dh","dm","ds","wh","wm","ws","prefix","warnPath","endPath"].forEach(id =>
+  $(id).addEventListener("input", ()=>push()));
+["warnSound","endSound","allowPause","autoStart","autoPause","showName","showPage","showNext"].forEach(id =>
+  $(id).addEventListener("change", ()=>push(0)));
+["fgN","bgN","fgW","bgW","font"].forEach(id =>
+  $(id).addEventListener("input", ()=>push(120)));
+
+$("scale").addEventListener("input", ()=>{
+  $("scaleTxt").textContent = $("scale").value + "%"; paintPreview(); push(120);
+});
+$("opacity").addEventListener("input", ()=>{
+  $("opacityTxt").textContent = $("opacity").value + "%"; paintPreview(); push(120);
+});
+
+document.querySelectorAll("#segMode button").forEach(b =>
+  b.addEventListener("click", ()=>{ settings.count_up = b.dataset.v === "up"; push(0); renderAll(); }));
+document.querySelectorAll("#segEnd button").forEach(b =>
+  b.addEventListener("click", ()=>{ settings.end_action = b.dataset.v; push(0); renderAll(); }));
+
+$("fileAdd").addEventListener("click", ()=>{
+  const name = prompt("PPT/PDF 文件名（可只写关键词，如 子宫内膜异位症）");
+  if (!name) return;
+  settings.file_durations = settings.file_durations || [];
+  settings.file_durations.push({name: name.trim(), minutes: settings.default_minutes || 20});
+  renderFiles(); push(0);
+});
+
+$("spkAdd").addEventListener("click", ()=>{
+  speakers.push({name:"新讲者", title:"", minutes: 0});
+  renderSpeakers(); pushSpeakers();
+});
+
+document.addEventListener("input", e=>{
+  const t = e.target;
+  if (t.dataset.fi !== undefined){
+    settings.file_durations[+t.dataset.fi].name = t.value; push();
+  } else if (t.dataset.fm !== undefined){
+    settings.file_durations[+t.dataset.fm].minutes = +t.value || 1; push();
+  } else if (t.dataset.sn !== undefined){
+    speakers[+t.dataset.sn].name = t.value; pushSpeakers();
+  } else if (t.dataset.st !== undefined){
+    speakers[+t.dataset.st].title = t.value; pushSpeakers();
+  } else if (t.dataset.sm !== undefined){
+    speakers[+t.dataset.sm].minutes = +t.value || 0; pushSpeakers();
+  }
+});
+
+document.addEventListener("click", e=>{
+  const t = e.target;
+  if (t.dataset.fd !== undefined){
+    settings.file_durations.splice(+t.dataset.fd,1); renderFiles(); push(0);
+  } else if (t.dataset.sd !== undefined){
+    const s = speakers[+t.dataset.sd];
+    if (!s || !confirm(`确定删除讲者「${s.name || "未命名"}」吗？`)) return;
+    speakers.splice(+t.dataset.sd,1); renderSpeakers(); pushSpeakers();
+  }
+});
+
+/* ---------- 初始化 ---------- */
+
+async function boot(){
+  try{
+    const r = await fetch("/api/settings?role=admin", {cache:"no-store"});
+    settings = await r.json();
+    $("conn").textContent = "已连接"; $("conn").classList.add("on");
+  }catch(e){
+    $("conn").textContent = "连接失败";
+    return;
+  }
+  try{
+    const s = await (await fetch("/api/state?role=admin", {cache:"no-store"})).json();
+    speakers = (s.speakers || []).map(x => ({...x}));
+    renderClients(s.clients);
+  }catch(e){ speakers = []; }
+  renderAll();
+}
+boot();
+setInterval(async ()=>{
+  try{
+    const r = await fetch("/api/state?role=admin", {cache:"no-store"});
+    const s = await r.json();
+    renderClients(s.clients);
+    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if ((s.speakers||[]).length !== speakers.length){
+      speakers = s.speakers.map(x=>({...x})); renderSpeakers();
+    }
+  }catch(e){ $("conn").textContent = "已断开"; $("conn").classList.remove("on"); }
+}, 2500);
+</script>
+</body>
+</html>
